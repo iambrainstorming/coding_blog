@@ -1,7 +1,5 @@
 # A Blockchain-Based Tamper-Resistant Open Voting System for Local Elections
 
-The discussion is mostly AI-generated. We need to conduct a precise analysis, which will take time.
-
 ## How do I build a Proof of Authority blockchain where I can distribute authority to 100 people?
 
 > Authorities can be civil societies, teachers picked up from a constituency block.
@@ -153,6 +151,10 @@ These two libc functions (used by the if_addrs and network_interface crates for 
 ## Android App
 
 [Android app for running node](https://github.com/silicology1/polkadot-sdk-solochain-dioxus)
+
+## BLOC STAR and STAR PR voting
+
+[Solochain Direct Democracy](https://github.com/silicology1/solochain-direct-democracy)
 
 ## Few Nodes Getting Offline
 
