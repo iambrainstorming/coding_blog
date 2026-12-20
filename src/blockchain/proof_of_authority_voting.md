@@ -238,6 +238,52 @@ These two libc functions (used by the if_addrs and network_interface crates for 
 - **Round restarts:** if GRANDPA gets stuck for a long time, a node restart or bad connectivity can slow its catch-up. Make sure nodes are on the same version and have enough peers.
 - **Equivocation:** the danger when bringing nodes back is running a backup node with the same key while the original is still alive. Don't do that.
 
+## Intermittent Voting
+
+Suppose voting takes place on December 1, with all 100 authority phones switched on. Once the result is declared, each authority can shut down the node and keep its storage intact. On December 30, another vote is held: every authority opens the node again and voting is done. Will this work for 100 authorities?
+
+Yes, it can work, provided these conditions hold.
+
+**Why it works**
+- With Aura + GRANDPA, a 29-day gap is fine. Authors just resume from the current timestamp, and slots in the gap are skipped.
+- GRANDPA saves its voter state in the DB, so authorities pick up where they left off.
+
+**Conditions that must hold**
+1. **At least 67 of 100 phones online at the same time.** Below that, blocks may still appear but nothing finalizes, so votes aren't final. Set a fixed voting window and tell everyone.
+2. **Stop only after the finalized block is the same everywhere.** Have each authority check that their finalized head matches before closing the app. If some stop earlier, they hold different unfinalized blocks and may need to resync.
+3. **Keep the keystore and DB intact.** Losing a phone, reinstalling, or clearing app data means losing that authority. If more than 33 are lost, the chain can never finalize again, so add a runtime path to rotate authorities (a governance pallet or sudo `set_keys`/authority-set change) before that happens.
+4. **Accurate phone clocks.** Aura depends on time, so enable automatic network time.
+5. **A fixed `--node-key` per phone**, so peer IDs don't change between sessions.
+6. **Voting logic based on timestamps**, not block numbers, since the chain doesn't advance during the gap.
+
+Is "stop at the same finalized block" is a requirement?
+
+No, it's not a problem. The "stop at the same finalized block" point was a precaution, not a requirement.
+
+**Authorities who keep running**
+- They keep producing blocks in their own slots, and nothing breaks.
+- With fewer than 67 online, those blocks stay unfinalized. That's harmless, as long as your voting logic only counts votes in finalized blocks.
+- Finalized blocks are never reverted. When the others return, they sync the extra blocks and GRANDPA finalizes everything once 67+ are online.
+- If a few run for 29 days, they build up a long unfinalized chain. That uses more disk and memory on those phones, and finalization takes a bit longer to catch up. It's fine for a few days and heavier for a month, so I'd tell most people to stop.
+
+**Authorities who stop earlier**
+They just have an older head. When they restart, they sync the missing blocks from peers. They don't need to be on exactly the same block as anyone else.
+
+**Syncing a day before**
+Yes, and I'd recommend it. A day before voting:
+1. Everyone opens the app and connects to the bootnodes or hubs.
+2. They let it sync to the latest block.
+3. You confirm 67+ are online and the finalized block is advancing.
+
+That way voting starts with a healthy, finalizing chain.
+
+**Things that do matter**
+- Close the app properly, not by force-kill or battery death, to avoid DB corruption. A corrupted DB means resyncing, and the keys are lost if the keystore is damaged.
+- Keep the keystore backed up, since it's the one thing that can't be re-synced.
+- Don't run two copies of the same authority key at once (for example the phone plus a restored backup), because that can cause equivocation.
+
+
+
 ## PoA Blockchain Benefit over Nostr
 
 > What the [benefit of proof of authority chain over nostr](https://iambrainstorming.github.io/chapters/democracy/direct-democracy/direct-participatory-democracy.html)?

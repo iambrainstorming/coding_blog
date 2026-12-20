@@ -37,7 +37,7 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-c09c0419.js";
+            window.path_to_searchindex_js = "../searchindex-8e2e5cb7.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-bebc7837.js"></script>
@@ -404,6 +404,48 @@ cargo ndk -t arm64-v8a --platform 26 build --release -p solochain-template-node
 <li><strong>Round restarts:</strong> if GRANDPA gets stuck for a long time, a node restart or bad connectivity can slow its catch-up. Make sure nodes are on the same version and have enough peers.</li>
 <li><strong>Equivocation:</strong> the danger when bringing nodes back is running a backup node with the same key while the original is still alive. Don’t do that.</li>
 </ul>
+<h2 id="intermittent-voting"><a class="header" href="#intermittent-voting">Intermittent Voting</a></h2>
+<p>Suppose voting takes place on December 1, with all 100 authority phones switched on. Once the result is declared, each authority can shut down the node and keep its storage intact. On December 30, another vote is held: every authority opens the node again and voting is done. Will this work for 100 authorities?</p>
+<p>Yes, it can work, provided these conditions hold.</p>
+<p><strong>Why it works</strong></p>
+<ul>
+<li>With Aura + GRANDPA, a 29-day gap is fine. Authors just resume from the current timestamp, and slots in the gap are skipped.</li>
+<li>GRANDPA saves its voter state in the DB, so authorities pick up where they left off.</li>
+</ul>
+<p><strong>Conditions that must hold</strong></p>
+<ol>
+<li><strong>At least 67 of 100 phones online at the same time.</strong> Below that, blocks may still appear but nothing finalizes, so votes aren’t final. Set a fixed voting window and tell everyone.</li>
+<li><strong>Stop only after the finalized block is the same everywhere.</strong> Have each authority check that their finalized head matches before closing the app. If some stop earlier, they hold different unfinalized blocks and may need to resync.</li>
+<li><strong>Keep the keystore and DB intact.</strong> Losing a phone, reinstalling, or clearing app data means losing that authority. If more than 33 are lost, the chain can never finalize again, so add a runtime path to rotate authorities (a governance pallet or sudo <code>set_keys</code>/authority-set change) before that happens.</li>
+<li><strong>Accurate phone clocks.</strong> Aura depends on time, so enable automatic network time.</li>
+<li><strong>A fixed <code>--node-key</code> per phone</strong>, so peer IDs don’t change between sessions.</li>
+<li><strong>Voting logic based on timestamps</strong>, not block numbers, since the chain doesn’t advance during the gap.</li>
+</ol>
+<p>Is “stop at the same finalized block” is a requirement?</p>
+<p>No, it’s not a problem. The “stop at the same finalized block” point was a precaution, not a requirement.</p>
+<p><strong>Authorities who keep running</strong></p>
+<ul>
+<li>They keep producing blocks in their own slots, and nothing breaks.</li>
+<li>With fewer than 67 online, those blocks stay unfinalized. That’s harmless, as long as your voting logic only counts votes in finalized blocks.</li>
+<li>Finalized blocks are never reverted. When the others return, they sync the extra blocks and GRANDPA finalizes everything once 67+ are online.</li>
+<li>If a few run for 29 days, they build up a long unfinalized chain. That uses more disk and memory on those phones, and finalization takes a bit longer to catch up. It’s fine for a few days and heavier for a month, so I’d tell most people to stop.</li>
+</ul>
+<p><strong>Authorities who stop earlier</strong>
+They just have an older head. When they restart, they sync the missing blocks from peers. They don’t need to be on exactly the same block as anyone else.</p>
+<p><strong>Syncing a day before</strong>
+Yes, and I’d recommend it. A day before voting:</p>
+<ol>
+<li>Everyone opens the app and connects to the bootnodes or hubs.</li>
+<li>They let it sync to the latest block.</li>
+<li>You confirm 67+ are online and the finalized block is advancing.</li>
+</ol>
+<p>That way voting starts with a healthy, finalizing chain.</p>
+<p><strong>Things that do matter</strong></p>
+<ul>
+<li>Close the app properly, not by force-kill or battery death, to avoid DB corruption. A corrupted DB means resyncing, and the keys are lost if the keystore is damaged.</li>
+<li>Keep the keystore backed up, since it’s the one thing that can’t be re-synced.</li>
+<li>Don’t run two copies of the same authority key at once (for example the phone plus a restored backup), because that can cause equivocation.</li>
+</ul>
 <h2 id="poa-blockchain-benefit-over-nostr"><a class="header" href="#poa-blockchain-benefit-over-nostr">PoA Blockchain Benefit over Nostr</a></h2>
 <blockquote>
 <p>What the <a href="https://iambrainstorming.github.io/chapters/democracy/direct-democracy/direct-participatory-democracy.html">benefit of proof of authority chain over nostr</a>?</p>
@@ -466,22 +508,6 @@ Use both. Nostr carries the reports, evidence, discussion and audits. The PoA ch
         <template id=fa-play><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 384 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M73 39c-14.8-9.1-33.4-9.4-48.5-.9S0 62.6 0 80V432c0 17.4 9.4 33.4 24.5 41.9s33.7 8.1 48.5-.9L361 297c14.3-8.7 23-24.2 23-41s-8.7-32.2-23-41L73 39z"/></svg></span></template>
         <template id=fa-clock-rotate-left><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M75 75L41 41C25.9 25.9 0 36.6 0 57.9V168c0 13.3 10.7 24 24 24H134.1c21.4 0 32.1-25.9 17-41l-30.8-30.8C155 85.5 203 64 256 64c106 0 192 86 192 192s-86 192-192 192c-40.8 0-78.6-12.7-109.7-34.4c-14.5-10.1-34.4-6.6-44.6 7.9s-6.6 34.4 7.9 44.6C151.2 495 201.7 512 256 512c141.4 0 256-114.6 256-256S397.4 0 256 0C185.3 0 121.3 28.7 75 75zm181 53c-13.3 0-24 10.7-24 24V256c0 6.4 2.5 12.5 7 17l72 72c9.4 9.4 24.6 9.4 33.9 0s9.4-24.6 0-33.9l-65-65V152c0-13.3-10.7-24-24-24z"/></svg></span></template>
 
-        <!-- Livereload script (if served using the cli tool) -->
-        <script>
-            const wsProtocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
-            const wsAddress = wsProtocol + "//" + location.host + "/" + "__livereload";
-            const socket = new WebSocket(wsAddress);
-            socket.onmessage = function (event) {
-                if (event.data === "reload") {
-                    socket.close();
-                    location.reload();
-                }
-            };
-
-            window.onbeforeunload = function() {
-                socket.close();
-            }
-        </script>
 
 
         <script>
